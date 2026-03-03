@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>難関数独(16×16)</title>
+  <style>
+    :root{
+      --bg:#ffffff; --panel:#ffffff; --line:#2b2b2b; --thin:#d6d6d6;
+      --text:#111; --muted:#666; --given:#f3f3f3; --bad:#ff6b6b;
+      --good:#1f9d55; --sel:#e8f1ff;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans JP", sans-serif;
+      background:var(--bg); color:var(--text); min-height:100vh;
+      display:flex; align-items:center; justify-content:center; padding:18px;
+    }
+    .app{ width:min(980px, 100%); display:grid; gap:14px; }
+    .bar{
+      display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:space-between;
+      padding:12px 14px; border:1px solid var(--thin); border-radius:12px; background:var(--panel);
+    }
+    .left{display:flex; gap:10px; align-items:center; flex-wrap:wrap;}
+    .right{display:flex; gap:10px; align-items:center; flex-wrap:wrap;}
+    h1{font-size:16px; margin:0; font-weight:900;}
+    select, button{
+      border:1px solid var(--thin); background:#fff; color:var(--text);
+      border-radius:10px; padding:10px 12px; font-weight:800; cursor:pointer;
+    }
+    button:active{ transform: translateY(1px); }
+    .timer{
+      font-variant-numeric: tabular-nums; font-weight:900;
+      padding:10px 12px; border:1px solid var(--thin); border-radius:10px;
+      min-width:110px; text-align:center; background:#fff;
+    }
+    .status{
+      padding:10px 12px; border:1px solid var(--thin); border-radius:10px;
+      background:#fff; color:var(--muted); min-height:42px; display:flex; align-items:center;
+    }
+    .wrap{
+      border:1px solid var(--thin); border-radius:12px; padding:14px; background:#fff;
+      display:flex; justify-content:center; align-items:center; overflow:auto;
+    }
+    .board{
+      display:grid; grid-template-columns: repeat(16, 34px); grid-template-rows: repeat(16, 34px);
+      border:2px solid var(--line); border-radius:10px; overflow:hidden; background:#fff; user-select:none;
+    }
+    .cell{
+      width:34px; height:34px; border-right:1px solid var(--thin); border-bottom:1px solid var(--thin);
+      display:flex; align-items:center; justify-content:center; background:#fff;
+    }
+    .cell.sepR{ border-right:2px solid var(--line); }
+    .cell.sepB{ border-bottom:2px solid var(--line); }
+    .cell.given{ background: var(--given); }
+    .cell.bad{ background: color-mix(in oklab, var(--bad) 25%, #fff 75%); }
+    .cell.sel{ background: var(--sel); }
+    .cell input{
+      width:100%; height:100%; border:none; outline:none; background:transparent;
+      text-align:center; font-size:13px; font-weight:900; color:var(--text); caret-color: transparent;
+    }
+    .note{ font-size:12px; color:var(--muted); margin:0; line-height:1.4; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="bar">
+      <div class="left">
+        <h1>難関数独(16×16)</h1>
+        <label class="note">難易度</label>
+        <select id="difficulty">
+          <option value="easy">Easy</option>
+          <option value="medium" selected>Medium</option>
+          <option value="hard">Hard</option>
+        </select>
+        <button id="newBtn">新規生成</button>
+      </div>
+      <div class="right">
+        <div class="timer" id="timer">00:00</div>
+      </div>
+    </div>
+
+    <div class="wrap">
+      <div class="board" id="board" aria-label="Sudoku board 16x16"></div>
+    </div>
+
+    <div class="status" id="status">「新規生成」で開始します（タイマーは最初の入力から）。</div>
+    <p class="note">
+      入力: 1〜16（2桁OK）/ Backspace(または0)で消去。<br/>
+      途中の矛盾表示はしません。全256マスが埋まったら正誤判定します。
+    </p>
+  </div>
+
+<script>
+(() => {
+  const N=16, BOX=4;
+
+  const range = (n) => [...Array(n)].map((_,i)=>i);
+  const deepCopy = (g) => g.map(r => r.slice());
+  const shuffle = (arr) => { for (let i=arr.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [arr[i],arr[j]]=[arr[j],arr[i]]; } return arr; };
+
+  // 16x16 solved grid generator (pattern) is always valid
+  function pattern(r,c){ return (BOX*(r%BOX) + Math.floor(r/BOX) + c) % N; } // 0..15
+
+  function generateSolvedGrid0to15(){
+    const base = range(N).map(r => range(N).map(c => pattern(r,c)));
+
+    const bands = shuffle(range(BOX));
+    const rows=[];
+    for (const b of bands){
+      const within=shuffle(range(BOX));
+      for (const i of within) rows.push(b*BOX+i);
+    }
+
+    const stacks = shuffle(range(BOX));
+    const cols=[];
+    for (const s of stacks){
+      const within=shuffle(range(BOX));
+      for (const i of within) cols.push(s*BOX+i);
+    }
+
+    const symbols = shuffle(range(N)); // 0..15
+
+    const out = range(N).map(()=>range(N).map(()=>0));
+    for (let r=0;r<N;r++){
+      for (let c=0;c<N;c++){
+        out[r][c] = symbols[ base[rows[r]][cols[c]] ];
+      }
+    }
+    return out; // 0..15
+  }
+
+  function makePuzzleFromSolution(solution, difficulty){
+    const puzzle = deepCopy(solution);
+    let targetClues = (difficulty==="easy") ? 190 : (difficulty==="medium") ? 160 : 130;
+    const total = N*N; // 256
+    const removeCount = Math.max(0, total - targetClues);
+    const cells = shuffle(range(total));
+    for (let k=0;k<removeCount;k++){
+      const idx=cells[k];
+      puzzle[Math.floor(idx/N)][idx%N]=0;
+    }
+    return puzzle;
+  }
+
+  function checkConflicts(grid){
+    const bad=new Set();
+    for (let r=0;r<N;r++){
+      const pos=new Map();
+      for (let c=0;c<N;c++){
+        const v=grid[r][c]; if(!v) continue;
+        if(!pos.has(v)) pos.set(v,[]);
+        pos.get(v).push(c);
+      }
+      for (const cols of pos.values()) if(cols.length>1) cols.forEach(c=>bad.add(`${r},${c}`));
+    }
+    for (let c=0;c<N;c++){
+      const pos=new Map();
+      for (let r=0;r<N;r++){
+        const v=grid[r][c]; if(!v) continue;
+        if(!pos.has(v)) pos.set(v,[]);
+        pos.get(v).push(r);
+      }
+      for (const rows of pos.values()) if(rows.length>1) rows.forEach(r=>bad.add(`${r},${c}`));
+    }
+    for (let br=0;br<N/BOX;br++){
+      for (let bc=0;bc<N/BOX;bc++){
+        const pos=new Map();
+        for (let r=br*BOX;r<br*BOX+BOX;r++){
+          for (let c=bc*BOX;c<bc*BOX+BOX;c++){
+            const v=grid[r][c]; if(!v) continue;
+            if(!pos.has(v)) pos.set(v,[]);
+            pos.get(v).push([r,c]);
+          }
+        }
+        for (const cells of pos.values()) if(cells.length>1) cells.forEach(([r,c])=>bad.add(`${r},${c}`));
+      }
+    }
+    return bad;
+  }
+
+  function isComplete(grid){ return grid.flat().every(v=>v>=1 && v<=N); }
+
+  // 安全装置（ヒント同士 + 解答との一致）
+  function givensAreConsistent(puz, sol){
+    if (checkConflicts(puz).size>0) return false;
+    for (let r=0;r<N;r++) for (let c=0;c<N;c++) if (puz[r][c]!==0 && puz[r][c]!==sol[r][c]) return false;
+    return true;
+  }
+
+  const boardEl=document.getElementById("board");
+  const statusEl=document.getElementById("status");
+  const timerEl=document.getElementById("timer");
+  const difficultyEl=document.getElementById("difficulty");
+  const newBtn=document.getElementById("newBtn");
+
+  let puzzle=range(N).map(()=>range(N).map(()=>0));
+  let solution=null;
+  let given=range(N).map(()=>range(N).map(()=>false));
+  let inputs=[];
+  let selected={r:0,c:0};
+
+  let startAt=null, timerId=null, running=false, hasStarted=false;
+
+  function formatTime(ms){
+    const total=Math.floor(ms/1000);
+    return `${String(Math.floor(total/60)).padStart(2,"0")}:${String(total%60).padStart(2,"0")}`;
+  }
+  function stopTimer(){ running=false; if(timerId) clearInterval(timerId); timerId=null; }
+  function resetTimerToIdle(){ stopTimer(); startAt=null; running=false; hasStarted=false; timerEl.textContent="00:00"; }
+  function startTimerIfNeeded(){
+    if(hasStarted) return;
+    hasStarted=true; startAt=Date.now(); running=true;
+    timerId=setInterval(()=>{ if(running) timerEl.textContent=formatTime(Date.now()-startAt); },250);
+  }
+
+  function setStatus(msg, kind="info"){
+    statusEl.style.color = (kind==="good") ? "var(--good)" : (kind==="bad") ? "var(--bad)" : "var(--muted)";
+    statusEl.textContent = msg;
+  }
+
+  function buildBoard(){
+    boardEl.innerHTML=""; inputs=[];
+    for (let r=0;r<N;r++){
+      for (let c=0;c<N;c++){
+        const cell=document.createElement("div");
+        cell.className="cell";
+        if (c===3||c===7||c===11) cell.classList.add("sepR");
+        if (r===3||r===7||r===11) cell.classList.add("sepB");
+
+        const input=document.createElement("input");
+        input.inputMode="numeric"; input.maxLength=2;
+
+        input.addEventListener("focus", ()=>{ selected={r,c}; refreshSelection(); });
+        input.addEventListener("click", ()=>{ selected={r,c}; refreshSelection(); });
+
+        input.addEventListener("keydown",(e)=>{
+          const key=e.key;
+          const nav=["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"];
+          if (nav.includes(key)){ e.preventDefault(); moveSelection(key); return; }
+          if (key==="Backspace"||key==="Delete"||key==="0"){ e.preventDefault(); setCellValue(r,c,0,{fromInput:false}); return; }
+          const allow=["Tab","Shift","Meta","Control","Alt","Enter","Escape"];
+          if (/^\d$/.test(key) || allow.includes(key)) return;
+          e.preventDefault();
+        });
+
+        input.addEventListener("input",()=>{
+          const raw=input.value.trim();
+          if (raw===""){ setCellValue(r,c,0,{fromInput:true,silent:true}); return; }
+          if (!/^\d{1,2}$/.test(raw)){ input.value=""; setCellValue(r,c,0,{fromInput:true,silent:true}); return; }
+          const v=parseInt(raw,10);
+          if (!(v>=1 && v<=16)){ input.value=""; setCellValue(r,c,0,{fromInput:true,silent:true}); return; }
+          setCellValue(r,c,v,{fromInput:true});
+        });
+
+        input.addEventListener("paste",(e)=>e.preventDefault());
+
+        cell.appendChild(input); boardEl.appendChild(cell);
+        inputs.push({cell,input,r,c});
+      }
+    }
+  }
+
+  function render(){
+    for (const it of inputs){
+      const v=puzzle[it.r][it.c];
+      it.input.value = v ? String(v) : "";
+      it.cell.classList.toggle("given", given[it.r][it.c]);
+      it.cell.classList.remove("bad");
+    }
+    refreshSelection();
+  }
+
+  function refreshSelection(){
+    for (const it of inputs) it.cell.classList.toggle("sel", it.r===selected.r && it.c===selected.c);
+  }
+  function focusSelected(){ inputs[selected.r*N+selected.c].input.focus(); }
+  function moveSelection(key){
+    let {r,c}=selected;
+    if (key==="ArrowUp") r=(r+N-1)%N;
+    if (key==="ArrowDown") r=(r+1)%N;
+    if (key==="ArrowLeft") c=(c+N-1)%N;
+    if (key==="ArrowRight") c=(c+1)%N;
+    selected={r,c}; focusSelected(); refreshSelection();
+  }
+
+  function markBad(badSet){
+    for (const it of inputs) it.cell.classList.toggle("bad", badSet.has(`${it.r},${it.c}`));
+  }
+  function clearBadMarksIfNotComplete(){
+    if (isComplete(puzzle)) return;
+    for (const it of inputs) it.cell.classList.remove("bad");
+  }
+
+  function judgeIfComplete(){
+    if (!isComplete(puzzle)) return;
+    const bad=checkConflicts(puzzle);
+    if (bad.size>0){ markBad(bad); setStatus("不正解（矛盾があります）","bad"); return; }
+    for (let r=0;r<N;r++) for (let c=0;c<N;c++){
+      if (puzzle[r][c] !== solution[r][c]){ setStatus("不正解（解答と一致しません）","bad"); return; }
+    }
+    stopTimer(); setStatus("正解！🎉","good");
+  }
+
+  function setCellValue(r,c,v,opts={}){
+    if (given[r][c]){
+      if (opts.fromInput) inputs[r*N+c].input.value = puzzle[r][c] ? String(puzzle[r][c]) : "";
+      return;
+    }
+    if (v>=1 && v<=N) startTimerIfNeeded();
+    puzzle[r][c]=v;
+    if (!opts.fromInput) inputs[r*N+c].input.value = v ? String(v) : "";
+    clearBadMarksIfNotComplete();
+    if (!opts.silent) setStatus("入力中…（全マス埋まると判定）");
+    judgeIfComplete();
+  }
+
+  function newGame(){
+    const diff=difficultyEl.value;
+    setStatus("生成中…"); resetTimerToIdle();
+    setTimeout(()=>{
+      let sol0 = generateSolvedGrid0to15();
+      solution = sol0.map(row => row.map(x => x+1)); // 1..16
+      puzzle = makePuzzleFromSolution(solution, diff);
+
+      let tries=0;
+      while (!givensAreConsistent(puzzle, solution) && tries<50){
+        sol0 = generateSolvedGrid0to15();
+        solution = sol0.map(row => row.map(x => x+1));
+        puzzle = makePuzzleFromSolution(solution, diff);
+        tries++;
+      }
+
+      given = range(N).map((_,r)=>range(N).map((__,c)=>puzzle[r][c]!==0));
+      render();
+      selected={r:0,c:0}; refreshSelection(); focusSelected();
+      setStatus(`開始しました（${diff.toUpperCase()} / ヒント ${puzzle.flat().filter(v=>v!==0).length}個）※タイマーは最初の入力から`);
+    },30);
+  }
+
+  buildBoard();
+  newBtn.addEventListener("click", newGame);
+  newGame();
+})();
+</script>
+</body>
+</html>
